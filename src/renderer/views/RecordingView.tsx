@@ -36,17 +36,29 @@ const RecordingView: React.FC = () => {
     setIsLoadingSources(true);
     setError(null);
     try {
+      // Check if electronAPI is available
+      if (!window.electronAPI) {
+        throw new Error('Electron API is not available. Please restart the application.');
+      }
+      
+      console.log('Fetching sources...');
       const availableSources = await window.electronAPI.getSources();
+      console.log('Got sources:', availableSources.length);
       setSources(availableSources);
-    } catch (err) {
-      setError('Failed to load screen sources');
-      console.error(err);
+      
+      if (availableSources.length === 0) {
+        setError('No screens or windows found. Please grant screen recording permission in System Preferences > Privacy & Security > Screen Recording.');
+      }
+    } catch (err: any) {
+      console.error('Failed to load sources:', err);
+      setError(err.message || 'Failed to load screen sources');
     } finally {
       setIsLoadingSources(false);
     }
   }, []);
 
   useEffect(() => {
+    console.log('RecordingView mounted');
     loadSources();
   }, [loadSources]);
 
@@ -75,33 +87,49 @@ const RecordingView: React.FC = () => {
 
   // Start recording
   const handleStartRecording = async () => {
-    if (!recording.selectedSource) return;
+    console.log('Start recording clicked');
+    
+    if (!recording.selectedSource) {
+      console.error('No source selected');
+      setError('No source selected. Please select a screen or window first.');
+      return;
+    }
 
+    console.log('Selected source:', recording.selectedSource.id);
     setError(null);
     chunksRef.current = [];
     pausedDurationRef.current = 0;
 
     try {
-      // Get user media with the selected source
+      console.log('Requesting media stream...');
+      
+      // First try to get video stream
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
+        audio: false, // Audio capture from desktop requires different approach on macOS
         video: {
+          // @ts-ignore - Electron-specific constraints using deprecated format
           mandatory: {
             chromeMediaSource: 'desktop',
             chromeMediaSourceId: recording.selectedSource.id,
+            minWidth: 1280,
             maxWidth: 1920,
+            minHeight: 720,
             maxHeight: 1080,
+            minFrameRate: 1,
             maxFrameRate: 30,
           },
-        } as MediaTrackConstraints,
+        } as any,
       });
 
+      console.log('Stream obtained successfully');
       streamRef.current = stream;
 
       // Create MediaRecorder with VP9 codec
       const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
         ? 'video/webm;codecs=vp9'
         : 'video/webm';
+      
+      console.log('Creating MediaRecorder with mimeType:', mimeType);
 
       const mediaRecorder = new MediaRecorder(stream, {
         mimeType,
@@ -111,12 +139,19 @@ const RecordingView: React.FC = () => {
       mediaRecorderRef.current = mediaRecorder;
 
       mediaRecorder.ondataavailable = (event) => {
+        console.log('Data available, size:', event.data.size);
         if (event.data.size > 0) {
           chunksRef.current.push(event.data);
         }
       };
+      
+      mediaRecorder.onerror = (event) => {
+        console.error('MediaRecorder error:', event);
+        setError('Recording error occurred');
+      };
 
       mediaRecorder.onstop = async () => {
+        console.log('MediaRecorder stopped, processing...');
         // Create blob from chunks
         const blob = new Blob(chunksRef.current, { type: mimeType });
         const buffer = await blob.arrayBuffer();
@@ -146,9 +181,10 @@ const RecordingView: React.FC = () => {
       mediaRecorder.start(1000); // Collect data every second
       startRecording();
       startTimer();
-    } catch (err) {
+      console.log('Recording started successfully');
+    } catch (err: any) {
       console.error('Failed to start recording:', err);
-      setError('Failed to start recording. Please check permissions.');
+      const errorMessage = err.message || 'Unknown error';
     }
   };
 
@@ -210,7 +246,13 @@ const RecordingView: React.FC = () => {
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-white">Screen Recording</h1>
         <p className="text-slate-400 mt-1">
-          Select a screen, window, or application to record
+          {showSourcePicker
+            ? 'Select a screen, window, or application to record'
+            : recording.isRecording
+            ? 'Recording in progress...'
+            : recording.selectedSource
+            ? 'Click "Start Recording" to begin'
+            : 'Select a source to begin'}
         </p>
       </header>
 
@@ -266,7 +308,7 @@ const RecordingView: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="flex-1 flex flex-col">
+          <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             <RecordingPreview
               source={recording.selectedSource}
               stream={streamRef.current}

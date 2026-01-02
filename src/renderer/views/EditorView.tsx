@@ -43,17 +43,45 @@ const EditorView: React.FC = () => {
     setError(null);
 
     try {
+      // Try to get metadata from ffprobe
       const metadata = await window.electronAPI.getVideoMetadata(filePath);
       setVideoPath(filePath);
       setVideoMetadata(metadata);
       setTrimRange({ start: 0, end: metadata.duration });
-    } catch (err) {
-      setError('Failed to load video metadata');
-      console.error(err);
+    } catch (err: any) {
+      console.error('Failed to get metadata via ffprobe:', err);
+      // Fallback: just set the path and get duration from video element
+      setVideoPath(filePath);
+      setError(null); // Clear error, we'll use video element fallback
     } finally {
       setIsLoading(false);
     }
   };
+  
+  // Fallback: Get duration from video element when metadata loads
+  const handleVideoLoadedMetadata = useCallback(() => {
+    console.log('Video metadata loaded from element');
+    if (videoRef.current) {
+      const video = videoRef.current;
+      const duration = video.duration;
+      console.log('Video duration from element:', duration, 'width:', video.videoWidth, 'height:', video.videoHeight);
+      
+      if (duration && !isNaN(duration) && isFinite(duration)) {
+        const metadata = {
+          duration,
+          width: video.videoWidth || 1920,
+          height: video.videoHeight || 1080,
+          fps: 30,
+          codec: 'unknown',
+          format: 'unknown',
+          size: 0,
+        };
+        console.log('Setting metadata:', metadata);
+        setVideoMetadata(metadata);
+        setTrimRange({ start: 0, end: duration });
+      }
+    }
+  }, [setVideoMetadata, setTrimRange]);
 
   // Load video from recording if exists
   useEffect(() => {
@@ -274,6 +302,7 @@ const EditorView: React.FC = () => {
               onTimeUpdate={handleTimeUpdate}
               onEnded={() => setIsPlaying(false)}
               onPlayPause={togglePlayPause}
+              onLoadedMetadata={handleVideoLoadedMetadata}
             />
           </div>
 

@@ -8,7 +8,9 @@ import type {
   YouTubeCredentials,
 } from '../shared/types';
 
-// Expose protected methods to renderer
+console.log('Preload script is loading...');
+
+// Expose Electron APIs to renderer process
 contextBridge.exposeInMainWorld('electronAPI', {
   // Desktop capturer
   getSources: (): Promise<DesktopSource[]> =>
@@ -90,6 +92,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppVersion: (): Promise<string> =>
     ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),
 });
+
+console.log('Preload script loaded successfully. electronAPI is now available.');
 
 // Type definitions for window.electronAPI
 export interface ElectronAPI {

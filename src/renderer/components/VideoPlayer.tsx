@@ -6,10 +6,11 @@ interface VideoPlayerProps {
   onTimeUpdate: (time: number) => void;
   onEnded: () => void;
   onPlayPause: () => void;
+  onLoadedMetadata?: () => void;
 }
 
 const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
-  ({ src, isPlaying, onTimeUpdate, onEnded, onPlayPause }, ref) => {
+  ({ src, isPlaying, onTimeUpdate, onEnded, onPlayPause, onLoadedMetadata }, ref) => {
     const videoRef = useRef<HTMLVideoElement>(null);
 
     // Forward the ref
@@ -37,8 +38,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       return () => video.removeEventListener('ended', onEnded);
     }, [onEnded]);
 
-    // Convert file path to file URL
-    const videoUrl = src.startsWith('file://') ? src : `file://${src}`;
+    // Convert file path to custom media protocol
+    const videoUrl = src.startsWith('/') || src.includes(':\\')
+      ? `media://${src}`
+      : src;
+
+    console.log('VideoPlayer loading:', videoUrl);
 
     return (
       <div className="relative h-full bg-black rounded-lg overflow-hidden group">
@@ -47,6 +52,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           src={videoUrl}
           className="w-full h-full object-contain"
           onClick={onPlayPause}
+          onLoadedMetadata={onLoadedMetadata}
+          onError={(e) => {
+            const video = e.target as HTMLVideoElement;
+            console.error('Video load error:', video.error?.message || 'Unknown error', 'Code:', video.error?.code);
+          }}
+          onCanPlay={() => console.log('Video can play')}
         />
 
         {/* Play/Pause overlay */}

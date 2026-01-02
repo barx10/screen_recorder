@@ -5,6 +5,8 @@ import {
   desktopCapturer,
   dialog,
   shell,
+  protocol,
+  net,
 } from 'electron';
 import path from 'path';
 import fs from 'fs';
@@ -15,11 +17,28 @@ import Store from 'electron-store';
 
 const store = new Store();
 
+// Register custom protocol as privileged (must be before app.ready)
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'media',
+    privileges: {
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      bypassCSP: true,
+    },
+  },
+]);
+
 let mainWindow: BrowserWindow | null = null;
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
-function createWindow(): void {
+async function createWindow(): Promise<void> {
+  const preloadPath = path.join(__dirname, 'preload.bundle.js');
+  console.log('Loading preload script from:', preloadPath);
+  console.log('Preload script exists:', fs.existsSync(preloadPath));
+  
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -28,22 +47,34 @@ function createWindow(): void {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      preload: path.join(__dirname, 'preload.js'),
+      preload: preloadPath,
+      webSecurity: false, // Allow loading local files via media:// protocol
     },
     titleBarStyle: 'hiddenInset',
     show: false,
   });
 
   if (isDev) {
-    mainWindow.loadURL('http://localhost:5173');
+    // Load from Vite dev server on port 5173
+    try {
+      await mainWindow.loadURL('http://localhost:5173');
+      console.log('Loaded from port 5173');
+    } catch (e) {
+      console.log('Port 5173 failed, trying 5174...');
+      try {
+        await mainWindow.loadURL('http://localhost:5174');
+        console.log('Loaded from port 5174');
+      } catch (e2) {
+        console.log('Loading from file...');
+        await mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+      }
+    }
     mainWindow.webContents.openDevTools();
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+    await mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
-  });
+  mainWindow.show();
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -53,11 +84,14 @@ function createWindow(): void {
 // Desktop capturer handler
 ipcMain.handle(IPC_CHANNELS.GET_SOURCES, async () => {
   try {
+    console.log('Getting desktop sources...');
     const sources = await desktopCapturer.getSources({
       types: ['window', 'screen'],
       thumbnailSize: { width: 320, height: 180 },
       fetchWindowIcons: true,
     });
+    
+    console.log(`Found ${sources.length} sources`);
 
     return sources.map((source) => ({
       id: source.id,
@@ -68,7 +102,7 @@ ipcMain.handle(IPC_CHANNELS.GET_SOURCES, async () => {
     }));
   } catch (error) {
     console.error('Failed to get sources:', error);
-    throw error;
+    return []; // Return empty array instead of throwing
   }
 });
 
@@ -123,14 +157,22 @@ ipcMain.handle(IPC_CHANNELS.GET_APP_VERSION, () => {
 });
 
 // App lifecycle
-app.whenReady().then(() => {
-  createWindow();
+app.whenReady().then(async () => {
+  // Register custom protocol to serve local video files
+  protocol.handle('media', (request) => {
+    const url = request.url.replace('media://', '');
+    const decodedPath = decodeURIComponent(url);
+    console.log('Loading media file:', decodedPath);
+    return net.fetch(`file://${decodedPath}`);
+  });
+
+  await createWindow();
   setupFFmpegHandlers(mainWindow);
   setupYouTubeHandlers(mainWindow, store);
 
-  app.on('activate', () => {
+  app.on('activate', async () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+      await createWindow();
     }
   });
 });
@@ -146,7 +188,7 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('will-navigate', (event, navigationUrl) => {
     const parsedUrl = new URL(navigationUrl);
 
-    // Allow navigation to OAuth URLs
+    // Allow navigation to OAuth URLs and local dev servers
     if (
       parsedUrl.hostname === 'accounts.google.com' ||
       parsedUrl.hostname === 'localhost'
@@ -155,9 +197,7 @@ app.on('web-contents-created', (_event, contents) => {
     }
 
     // Prevent navigation to other URLs
-    if (parsedUrl.origin !== 'http://localhost:5173') {
-      event.preventDefault();
-    }
+    event.preventDefault();
   });
 
   contents.setWindowOpenHandler(({ url }) => {

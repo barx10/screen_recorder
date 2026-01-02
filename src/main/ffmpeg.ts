@@ -1,12 +1,16 @@
 import { ipcMain, BrowserWindow, app } from 'electron';
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
+import ffprobeInstaller from '@ffprobe-installer/ffprobe';
 import path from 'path';
 import fs from 'fs';
 import { IPC_CHANNELS, ExportOptions, VideoMetadata } from '../shared/types';
 
-// Set FFmpeg path
+// Set FFmpeg and FFprobe paths
+console.log('FFmpeg path:', ffmpegInstaller.path);
+console.log('FFprobe path:', ffprobeInstaller.path);
 ffmpeg.setFfmpegPath(ffmpegInstaller.path);
+ffmpeg.setFfprobePath(ffprobeInstaller.path);
 
 let mainWindow: BrowserWindow | null = null;
 

@@ -42,6 +42,12 @@ const ExportModal: React.FC<ExportModalProps> = ({
 
   // Handle export
   const handleExport = async () => {
+    // Validate trimRange before export
+    if (isNaN(trimRange.start) || isNaN(trimRange.end) || trimRange.end <= trimRange.start) {
+      setError('Invalid trim range. Please set valid start and end times.');
+      return;
+    }
+    
     setIsExporting(true);
     setError(null);
     setProgress(0);
@@ -73,10 +79,16 @@ const ExportModal: React.FC<ExportModalProps> = ({
 
   // Format duration
   const formatDuration = (seconds: number): string => {
+    if (isNaN(seconds) || !isFinite(seconds)) {
+      return 'NaN';
+    }
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
+  
+  // Check if values are valid
+  const isValidRange = !isNaN(trimRange.start) && !isNaN(trimRange.end) && trimRange.end > trimRange.start;
 
   const trimmedDuration = trimRange.end - trimRange.start;
 
