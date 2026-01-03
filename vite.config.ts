@@ -17,5 +17,6 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    open: false, // Don't open browser - Electron will load the URL
   },
 });
