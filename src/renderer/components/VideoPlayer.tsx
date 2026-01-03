@@ -53,12 +53,17 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           src={videoUrl}
           className="w-full h-full object-contain"
           onClick={onPlayPause}
-          onLoadedMetadata={onLoadedMetadata}
+          onLoadedMetadata={() => {
+            console.log('Video loadedmetadata event fired');
+            onLoadedMetadata?.();
+          }}
+          onLoadedData={() => console.log('Video loadeddata event fired')}
           onError={(e) => {
             const video = e.target as HTMLVideoElement;
-            console.error('Video load error:', video.error?.message || 'Unknown error', 'Code:', video.error?.code);
+            console.error('Video load error:', video.error?.message || 'Unknown error', 'Code:', video.error?.code, 'URL:', videoUrl);
           }}
           onCanPlay={() => console.log('Video can play')}
+          preload="metadata"
         />
 
         {/* Play/Pause overlay */}
