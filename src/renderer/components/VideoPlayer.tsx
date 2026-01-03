@@ -39,8 +39,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     }, [onEnded]);
 
     // Convert file path to custom media protocol
+    // Encode the path to handle special characters and Windows backslashes
     const videoUrl = src.startsWith('/') || src.includes(':\\')
-      ? `media://${src}`
+      ? `media://${encodeURIComponent(src)}`
       : src;
 
     console.log('VideoPlayer loading:', videoUrl);

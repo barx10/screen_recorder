@@ -50,7 +50,8 @@ async function createWindow(): Promise<void> {
       preload: preloadPath,
       webSecurity: false, // Allow loading local files via media:// protocol
     },
-    titleBarStyle: 'hiddenInset',
+    // Only use hiddenInset on macOS - it causes issues on Windows
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
     show: false,
   });
 
@@ -163,7 +164,14 @@ app.whenReady().then(async () => {
     const url = request.url.replace('media://', '');
     const decodedPath = decodeURIComponent(url);
     console.log('Loading media file:', decodedPath);
-    return net.fetch(`file://${decodedPath}`);
+    // Convert Windows backslashes to forward slashes for file:// URL
+    // and ensure proper file:// URL format (file:///C:/path on Windows)
+    const normalizedPath = decodedPath.replace(/\\/g, '/');
+    const fileUrl = normalizedPath.match(/^[A-Za-z]:/)
+      ? `file:///${normalizedPath}` // Windows absolute path
+      : `file://${normalizedPath}`;  // Unix absolute path
+    console.log('Fetching:', fileUrl);
+    return net.fetch(fileUrl);
   });
 
   await createWindow();
