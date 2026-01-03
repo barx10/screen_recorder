@@ -315,7 +315,7 @@ const UploadView: React.FC = () => {
                 <div className="flex-1 flex flex-col">
                   <div className="aspect-video bg-slate-900 rounded-lg mb-4 flex items-center justify-center">
                     <video
-                      src={`file://${videoPath}`}
+                      src={`media://${encodeURIComponent(videoPath)}`}
                       className="max-w-full max-h-full rounded"
                       controls
                     />
