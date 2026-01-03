@@ -23,9 +23,11 @@ const RecordingView: React.FC = () => {
   const [isLoadingSources, setIsLoadingSources] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSourcePicker, setShowSourcePicker] = useState(true);
+  const [includeMicrophone, setIncludeMicrophone] = useState(true);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const audioStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
@@ -102,10 +104,10 @@ const RecordingView: React.FC = () => {
 
     try {
       console.log('Requesting media stream...');
-      
-      // First try to get video stream
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false, // Audio capture from desktop requires different approach on macOS
+
+      // Get video stream from desktop
+      const videoStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
         video: {
           // @ts-ignore - Electron-specific constraints using deprecated format
           mandatory: {
@@ -121,8 +123,34 @@ const RecordingView: React.FC = () => {
         } as any,
       });
 
-      console.log('Stream obtained successfully');
-      streamRef.current = stream;
+      console.log('Video stream obtained successfully');
+
+      // Try to get microphone audio if enabled
+      let combinedStream = videoStream;
+      if (includeMicrophone) {
+        try {
+          const audioStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+            },
+            video: false,
+          });
+          console.log('Microphone stream obtained');
+          audioStreamRef.current = audioStream;
+
+          // Combine video and audio tracks
+          combinedStream = new MediaStream([
+            ...videoStream.getVideoTracks(),
+            ...audioStream.getAudioTracks(),
+          ]);
+        } catch (audioErr) {
+          console.warn('Could not get microphone access, recording without audio:', audioErr);
+          // Continue without audio
+        }
+      }
+
+      streamRef.current = combinedStream;
 
       // Create MediaRecorder with VP9 codec
       const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
@@ -174,6 +202,10 @@ const RecordingView: React.FC = () => {
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((track) => track.stop());
           streamRef.current = null;
+        }
+        if (audioStreamRef.current) {
+          audioStreamRef.current.getTracks().forEach((track) => track.stop());
+          audioStreamRef.current = null;
         }
       };
 
@@ -237,23 +269,45 @@ const RecordingView: React.FC = () => {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
       }
+      if (audioStreamRef.current) {
+        audioStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
     };
   }, [stopTimer]);
 
   return (
     <div className="h-full flex flex-col p-6">
       {/* Header */}
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold text-white">Screen Recording</h1>
-        <p className="text-slate-400 mt-1">
-          {showSourcePicker
-            ? 'Select a screen, window, or application to record'
-            : recording.isRecording
-            ? 'Recording in progress...'
-            : recording.selectedSource
-            ? 'Click "Start Recording" to begin'
-            : 'Select a source to begin'}
-        </p>
+      <header className="flex items-start justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Screen Recording</h1>
+          <p className="text-slate-400 mt-1">
+            {showSourcePicker
+              ? 'Select a screen, window, or application to record'
+              : recording.isRecording
+              ? 'Recording in progress...'
+              : recording.selectedSource
+              ? 'Click "Start Recording" to begin'
+              : 'Select a source to begin'}
+          </p>
+        </div>
+        {/* Microphone toggle */}
+        {!recording.isRecording && (
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeMicrophone}
+              onChange={(e) => setIncludeMicrophone(e.target.checked)}
+              className="w-4 h-4 rounded border-slate-600 bg-slate-700 text-blue-500 focus:ring-blue-500"
+            />
+            <span className="text-sm text-slate-300 flex items-center gap-1">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+              </svg>
+              Microphone
+            </span>
+          </label>
+        )}
       </header>
 
       {/* Error message */}

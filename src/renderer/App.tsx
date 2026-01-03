@@ -24,11 +24,15 @@ const App: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <div className="flex h-screen bg-slate-900">
-        <Sidebar />
-        <main className="flex-1 overflow-hidden">
-          {renderView()}
-        </main>
+      <div className="flex flex-col h-screen bg-slate-900">
+        {/* Draggable titlebar for macOS */}
+        <div className="h-8 drag-region flex-shrink-0 bg-slate-900" />
+        <div className="flex flex-1 min-h-0">
+          <Sidebar />
+          <main className="flex-1 overflow-hidden">
+            {renderView()}
+          </main>
+        </div>
       </div>
     </ErrorBoundary>
   );

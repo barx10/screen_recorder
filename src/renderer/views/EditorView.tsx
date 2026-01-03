@@ -65,8 +65,10 @@ const EditorView: React.FC = () => {
       const video = videoRef.current;
       const duration = video.duration;
       console.log('Video duration from element:', duration, 'width:', video.videoWidth, 'height:', video.videoHeight);
-      
-      if (duration && !isNaN(duration) && isFinite(duration)) {
+
+      // Only update if we don't have valid metadata yet
+      if (duration && !isNaN(duration) && isFinite(duration) &&
+          (!editor.videoMetadata || isNaN(editor.videoMetadata.duration))) {
         const metadata = {
           duration,
           width: video.videoWidth || 1920,
@@ -76,12 +78,12 @@ const EditorView: React.FC = () => {
           format: 'unknown',
           size: 0,
         };
-        console.log('Setting metadata:', metadata);
+        console.log('Setting metadata from video element:', metadata);
         setVideoMetadata(metadata);
         setTrimRange({ start: 0, end: duration });
       }
     }
-  }, [setVideoMetadata, setTrimRange]);
+  }, [setVideoMetadata, setTrimRange, editor.videoMetadata]);
 
   // Load video from recording if exists
   useEffect(() => {
