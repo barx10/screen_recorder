@@ -159,7 +159,7 @@ const RecordingView: React.FC = () => {
       
       console.log('Creating MediaRecorder with mimeType:', mimeType);
 
-      const mediaRecorder = new MediaRecorder(stream, {
+      const mediaRecorder = new MediaRecorder(combinedStream, {
         mimeType,
         videoBitsPerSecond: 8000000, // 8 Mbps
       });
